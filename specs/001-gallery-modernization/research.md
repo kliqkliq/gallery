@@ -19,12 +19,12 @@ This design research is constrained to the existing repository, its pinned Gradl
 - **Rationale**: Replaces the actual legacy Views, supports state-driven rendering, and models the existing back-stack flow explicitly.
 - **Alternatives considered**: Keep Activities/Fragments and embed isolated ComposeViews (temporary incremental bridge only); use one manually switched screen flag (less robust deep/back-stack handling).
 
-### Minimum SDK 23, target SDK 36, and HTTPS service transport
+### Minimum SDK 23, target SDK 36, and HTTPS catalog/storage endpoints
 
-- **Decision**: The owner has approved dropping support for older devices and raising both SDK levels. Use min SDK 23 and target/compile SDK 36 as the planning baseline, then verify selected library requirements and current distribution-policy requirements during implementation. The backend will switch to HTTPS; the app must use the HTTPS URL when that rollout is available.
+- **Decision**: The owner has approved dropping support for older devices and raising both SDK levels. Use min SDK 23 and target/compile SDK 36 as the planning baseline, then verify selected library requirements and current distribution-policy requirements during implementation. Fetch the catalog from the supplied R2 `data.json` object and images from their R2 object paths. Keep the version request separate; no replacement version URL has been supplied.
 - **Rationale**: API 23 is a practical modern floor that exceeds Compose's API 21 baseline while retaining reasonable device coverage; targeting API 36 allows the app to adopt current platform behavior rather than carrying forward the legacy target.
 - **Alternatives considered**: Keep API 16 support (incompatible with a full Compose UI); use the Compose minimum of API 21 (unnecessary legacy coverage for this project); retain target SDK 25 (preserves permissive legacy networking defaults but postpones platform modernization).
-- **Risk/mitigation**: Devices below API 23 will no longer install the app. Coordinate the client URL change with the backend HTTPS rollout and verify catalog, version, thumbnail, and full-size image requests over HTTPS. Do not add a cleartext exception or permit HTTP fallback.
+- **Risk/mitigation**: Devices below API 23 will no longer install the app. The supplied R2 catalog object is verified as JSON; version endpoint availability remains unresolved. Do not assume the public bucket serves unspecified API paths. Do not add a cleartext exception or permit HTTP fallback.
 
 ### Existing backend through shared OkHttp and Gson
 
@@ -34,7 +34,7 @@ This design research is constrained to the existing repository, its pinned Gradl
 
 ### Coil Compose for image loading; custom progress Flow
 
-- **Decision**: Replace Glide 3 and its View target modules with Coil Compose 2.7.0 using the shared OkHttp 4.12.0 client. Preserve low-resolution thumbnail preview, full-size `.jpg` loading, and the existing opt-in network byte percentage via a narrowly-scoped OkHttp response-body tracker exposed as request-keyed Flow state.
+- **Decision**: Replace Glide 3 and its View target modules with Coil Compose 2.7.0 using the shared OkHttp 4.12.0 client. Preserve low-resolution `.w320.jpg` thumbnail preview, full-size `.w2048.jpg` loading, and the existing opt-in network byte percentage via a narrowly-scoped OkHttp response-body tracker exposed as request-keyed Flow state.
 - **Rationale**: Glide 3's adapters/targets are coupled to `ImageView`, `PagerAdapter`, and the custom View progress module; Coil's Compose integration fits declarative UI. OkHttp response streaming already underpins the old progress feature and can retain the same network-byte semantics.
 - **Alternatives considered**: Upgrade Glide and use a View bridge (keeps imperative target lifecycle); use Compose `AsyncImage` without progress (drops an existing feature); add a separate progress SDK (unnecessary).
 - **Implementation proof**: Progress is tracked at the shared OkHttp response-body layer and keyed by request URL; unit tests cover bounded progress, unknown lengths, completion, cancellation, and request isolation.
@@ -78,4 +78,4 @@ The owner has approved dropping support for older Android devices and modernizin
 
 ## Implementation Status
 
-The app now uses the HTTPS service base URL and explicitly disables cleartext traffic. Backend readiness is not verified: a HEAD request to `https://kliq.eu/galeria/data_v2.json` returned HTTP 200 with `Content-Type: text/html`, not the expected JSON representation. Verify the catalog, version, thumbnail, and full-size resources with real GET requests after the backend rollout; do not treat this response as a successful API check. The implemented library versions are Kotlin 2.2.20, Compose BOM 2025.10.00, Coil Compose 2.7.0, OkHttp 4.12.0, and Gson 2.13.2.
+The catalog is fetched as the static object `https://pub-3dbd444c9f8f4cd189242a10f8dfee0a.r2.dev/data.json`; a GET returned HTTP 200 with `Content-Type: application/json` and the year-grouped payload. The same R2 origin stores image objects at `/img/{year}{album name}{image identifier}.w320.jpg` for thumbnails and `.w2048.jpg` for full-size images; both supplied image object variants returned HTTP 200. The R2 origin is not treated as an API. The separate existing version URL `https://kliq.eu/galeria/version` currently serves parked HTML, so version-triggered refresh remains unavailable and its failure is ignored; a replacement version endpoint has not been supplied. The app manifest sets `usesCleartextTraffic="false"` and there is no network security config or cleartext exception. Implemented library versions are Kotlin 2.2.20, Compose BOM 2025.10.00, Coil Compose 2.7.0, OkHttp 4.12.0, and Gson 2.13.2.

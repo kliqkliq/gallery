@@ -3,7 +3,7 @@
 **Feature Branch**: `001-gallery-modernization`  
 **Created**: 2026-12-09  
 **Status**: Implemented; final parity validation and HTTPS backend verification remain  
-**Input**: Modernize the existing Android gallery while preserving its user-visible gallery behavior and backend contract.
+**Input**: Modernize the existing Android gallery while preserving its user-visible behavior and consuming the updated year-grouped gallery payload.
 
 ## User Scenarios & Testing
 
@@ -13,11 +13,11 @@ As a gallery user, I can browse the available albums, open an album, and see its
 
 **Why this priority**: Album and image browsing is the central purpose of the app and is a usable increment without search, settings, or viewer refinements.
 
-**Independent Test**: Load a representative album-list fixture, open one album, and verify its name/date/cover, ordered thumbnail grid, and selected-image position.
+**Independent Test**: Load a representative album-list fixture, open one image-only album tile, and verify its ordered thumbnail grid and selected-image position.
 
 **Acceptance Scenarios**:
 
-1. **Given** album data has loaded, **When** I open the app, **Then** I see albums ordered newest-first by default, with each album's name, date, and one image selected as its cover.
+1. **Given** year-grouped album data has loaded, **When** I open the app, **Then** I see albums ordered newest-first by year by default, with each album's name, year, and one image selected as its cover.
 2. **Given** an album is visible, **When** I select it, **Then** I see its images as a thumbnail grid in the same filename order as the current app.
 3. **Given** the image grid is visible, **When** I select an image, **Then** the fullscreen viewer opens at the corresponding image.
 4. **Given** I am viewing an album, **When** I navigate back, **Then** I return to the album list and the album list remains in its prior order and search state.
@@ -42,15 +42,15 @@ As a gallery user, I can view a selected image fullscreen, swipe between images,
 
 ### User Story 3 - Search, sort, and configure the gallery (Priority: P2)
 
-As a gallery user, I can find albums by name or tag, choose an album sort order, and toggle image download progress from the navigation drawer.
+As a gallery user, I can find albums by name, choose an album sort order, and toggle image download progress from the navigation drawer.
 
 **Why this priority**: These controls improve discovery and preserve existing preferences, but browsing remains useful without them.
 
-**Independent Test**: Use fixtures containing names/tags with matching and nonmatching values; exercise all four sort options, close/reopen the app, and verify persisted settings.
+**Independent Test**: Use year-grouped fixtures containing matching and nonmatching album names; exercise all four sort options, close/reopen the app, and verify persisted settings.
 
 **Acceptance Scenarios**:
 
-1. **Given** the album list is visible, **When** I enter a query, **Then** matching album names or tags are shown as the query changes, without duplicate albums.
+1. **Given** the album list is visible, **When** I enter a query, **Then** matching album names are shown as the query changes, without duplicate albums.
 2. **Given** albums have different names and dates, **When** I choose each of the four sort orders, **Then** albums appear in ascending/descending name/date order and the selected option is indicated.
 3. **Given** I choose a sort order or change the progress setting, **When** I restart the app, **Then** both preferences retain their saved values.
 4. **Given** I open the drawer, **When** I inspect its header and controls, **Then** I see the app/version and existing author/email text, sorting options, and the progress switch in the existing English or Polish localization.
@@ -76,8 +76,8 @@ As a gallery user, I receive clear feedback when gallery data cannot be loaded, 
 
 ### Edge Cases
 
-- Album payload is null, empty, malformed, or contains an album with no images; do not crash or index an empty image list.
-- Optional tags are missing or null; name filtering still works.
+- Year-grouped payload is null, empty, malformed, or contains an album with no images; do not crash or index an empty image list.
+- The new catalog has no tags field; name filtering remains available.
 - An image filename, album name, date, or tag contains mixed case, spaces, or non-ASCII characters; filtering and URL encoding retain existing semantics.
 - Search has no matches, is cleared, or contains only whitespace.
 - Sort order is absent or contains an unrecognized persisted integer; use the existing newest-first default.
@@ -91,10 +91,10 @@ As a gallery user, I receive clear feedback when gallery data cannot be loaded, 
 
 ### Functional Requirements
 
-- **FR-001**: The application MUST provide an album list, an album image grid, and a fullscreen image viewer with the existing navigation sequence.
-- **FR-002**: Each album MUST display its name, date, and one image from that album as its cover; image names within an album MUST be ordered as in the current app.
+- **FR-001**: The application MUST provide an album overview grid, an album image grid, and a fullscreen image viewer with the existing navigation sequence.
+- **FR-002**: Each album MUST display its name, year, and one image from that album as its cover; image identifiers combined from `landscape`, `portrait`, and `square` MUST be ordered lexicographically.
 - **FR-003**: The album list MUST support newest-first, oldest-first, name A–Z, and name Z–A ordering, with newest-first as the fallback/default.
-- **FR-004**: Album search MUST match album names and optional tags as the user types, and clearing the query MUST restore all albums in the active sort order.
+- **FR-004**: Album search MUST match album names as the user types, and clearing the query MUST restore all albums in the active sort order. The current payload has no tags field.
 - **FR-005**: Selecting a grid thumbnail MUST open the fullscreen viewer at that exact image; the viewer MUST support horizontal paging, pinch zoom, and panning while zoomed.
 - **FR-006**: The viewer MUST retain a black fullscreen presentation and return to the same album grid when dismissed.
 - **FR-007**: The viewer MUST show download percentage only when enabled and when a network response provides meaningful determinate progress; it MUST hide progress after image delivery.
@@ -102,7 +102,7 @@ As a gallery user, I receive clear feedback when gallery data cannot be loaded, 
 - **FR-009**: Sort order and progress visibility MUST remain persisted, retaining the user's existing saved values.
 - **FR-010**: Initial data loading, invalid/empty data failure, retry, and version-triggered refresh MUST retain the current user-visible flow.
 - **FR-011**: Failed or null version checks MUST NOT crash the app or cause an invalid data refresh.
-- **FR-012**: The app MUST continue using the existing gallery service and image resources without requiring backend changes.
+- **FR-012**: The catalog MUST be fetched from the supplied static R2 object URL and parsed as year-grouped `year`/`albums` payload. Thumbnails use `/img/{year}{album name}{image identifier}.w320.jpg` and full-size images use `/img/{year}{album name}{image identifier}.w2048.jpg`. When a full-size request fails, the viewer MUST display the thumbnail rather than remain blank. The R2 endpoint MUST NOT be treated as an API for unspecified paths.
 - **FR-013**: Existing English and Polish user-visible strings MUST remain available; layout replacement MUST NOT silently drop or relabel current controls.
 - **FR-014**: Back navigation MUST close the open drawer before leaving the current screen and MUST return from viewer to grid and grid to albums.
 - **FR-015**: Album, search, sort, selected image, and relevant in-flight UI state MUST be restored consistently across normal configuration changes and process recreation without unnecessary duplicate requests.
@@ -112,7 +112,7 @@ As a gallery user, I receive clear feedback when gallery data cannot be loaded, 
 ### Key Entities
 
 - **Album**: A gallery grouping with a name, date, ordered image names, optional tags, encoded album path, and selected cover image.
-- **GalleryImage**: An image within an album, identified by its ordered filename/base path and represented by a thumbnail resource and full-size resource.
+- **GalleryImage**: An image identifier within a year-grouped album, represented by derived R2 thumbnail and full-size object URLs.
 - **GalleryPreferences**: The selected sort order and whether image-download progress is shown.
 - **Gallery presentation**: User-visible data/loading/error state, filtered albums, selected album, current viewer index, and current image progress.
 - **VersionSnapshot**: The opaque gallery version value compared with the last observed value to decide whether to refresh.
@@ -133,6 +133,7 @@ As a gallery user, I receive clear feedback when gallery data cannot be loaded, 
 ## Assumptions
 
 - This is a single-app gallery with no authentication, user-generated content, or new server API.
-- Existing endpoint URLs and JSON shape are authoritative; no backend or content change is part of this migration.
+- The catalog is the static object `https://pub-3dbd444c9f8f4cd189242a10f8dfee0a.r2.dev/data.json` and contains year groups with album orientation lists. Image objects are served from the same public R2 origin. The existing version endpoint is separate; its current response is parked HTML and its failures are ignored.
+- Image object key construction is based on the provided example URL; object availability is not verified by the Android client tests.
 - Album cover selection remains one random image per album per successful data load; recomposition must not rerandomize it.
 - The user-visible Polish and English strings are preserved verbatim unless the owner explicitly approves copy corrections separately.

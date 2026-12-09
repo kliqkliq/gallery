@@ -18,12 +18,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -173,7 +171,7 @@ private fun GalleryNavigation(viewModel: AlbumsViewModel) {
                         title = {
                             when {
                                 isAlbumGrid -> Text(
-                                    backStack?.arguments?.getString(ALBUM_ARG).orEmpty(),
+                                    backStack?.arguments?.getString(ALBUM_NAME_ARG).orEmpty(),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -229,19 +227,29 @@ private fun GalleryNavigation(viewModel: AlbumsViewModel) {
                         state = state,
                         onRetry = viewModel::refreshCatalog,
                         onAlbumSelected = { album ->
-                            navController.navigate("album/${Uri.encode(album.name)}")
+                            navController.navigate(
+                                "album/${Uri.encode(album.date)}/${Uri.encode(album.name)}",
+                            )
                         },
                     )
                 }
                 composable(
                     route = ALBUM_ROUTE,
-                    arguments = listOf(navArgument(ALBUM_ARG) { type = NavType.StringType }),
+                    arguments = listOf(
+                        navArgument(YEAR_ARG) { type = NavType.StringType },
+                        navArgument(ALBUM_NAME_ARG) { type = NavType.StringType },
+                    ),
                 ) { entry ->
-                    val albumName = entry.arguments?.getString(ALBUM_ARG)
-                    val album = state.albums.firstOrNull { it.name == albumName }
+                    val year = entry.arguments?.getString(YEAR_ARG)
+                    val albumName = entry.arguments?.getString(ALBUM_NAME_ARG)
+                    val album = state.albums.firstOrNull {
+                        it.date == year && it.name == albumName
+                    }
                     if (album != null) {
                         AlbumImagesScreen(album) { index ->
-                            navController.navigate("viewer/${Uri.encode(album.name)}/$index")
+                            navController.navigate(
+                                "viewer/${Uri.encode(album.date)}/${Uri.encode(album.name)}/$index",
+                            )
                         }
                     } else {
                         MissingAlbumScreen { navController.popBackStack() }
@@ -250,13 +258,17 @@ private fun GalleryNavigation(viewModel: AlbumsViewModel) {
                 composable(
                     route = VIEWER_ROUTE,
                     arguments = listOf(
-                        navArgument(ALBUM_ARG) { type = NavType.StringType },
+                        navArgument(YEAR_ARG) { type = NavType.StringType },
+                        navArgument(ALBUM_NAME_ARG) { type = NavType.StringType },
                         navArgument(INDEX_ARG) { type = NavType.IntType },
                     ),
                 ) { entry ->
-                    val albumName = entry.arguments?.getString(ALBUM_ARG)
+                    val year = entry.arguments?.getString(YEAR_ARG)
+                    val albumName = entry.arguments?.getString(ALBUM_NAME_ARG)
                     val startIndex = entry.arguments?.getInt(INDEX_ARG) ?: 0
-                    val album = state.albums.firstOrNull { it.name == albumName }
+                    val album = state.albums.firstOrNull {
+                        it.date == year && it.name == albumName
+                    }
                     if (album != null) {
                         FullscreenViewer(
                             album = album,
@@ -340,8 +352,14 @@ private fun AlbumsScreen(
             Spacer(Modifier.height(12.dp))
             androidx.compose.material3.Button(onClick = onRetry) { Text(stringResource(R.string.retry)) }
         }
-        else -> LazyColumn(Modifier.fillMaxSize().background(Color(0xFF222222))) {
-            items(state.visibleAlbums, key = { it.name }) { album ->
+        else -> LazyVerticalGrid(
+            columns = GridCells.Adaptive(160.dp),
+            modifier = Modifier.fillMaxSize().background(Color(0xFF222222)).testTag("album-grid"),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(state.visibleAlbums, key = { "${it.date}/${it.name}" }) { album ->
                 AlbumRow(album = album, onClick = { onAlbumSelected(album) })
             }
         }
@@ -350,21 +368,18 @@ private fun AlbumsScreen(
 
 @Composable
 private fun AlbumRow(album: Album, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().height(116.dp).clickable(onClick = onClick).padding(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Column(
+        modifier = Modifier.fillMaxWidth()
+            .clickable(onClick = onClick)
+            .testTag("album-tile-${album.date}-${album.name}")
+            .padding(4.dp),
     ) {
         AsyncImage(
             model = album.coverImage.thumbnailUrl,
-            contentDescription = album.name,
+            contentDescription = "${album.name}, ${album.date}",
             contentScale = ContentScale.Crop,
-            modifier = Modifier.size(100.dp).clip(MaterialTheme.shapes.small),
+            modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(MaterialTheme.shapes.small),
         )
-        Spacer(Modifier.width(16.dp))
-        Column {
-            Text(album.name, color = Color(0xFF94D0FF), style = MaterialTheme.typography.titleMedium)
-            Text(album.date, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-        }
     }
 }
 
@@ -372,12 +387,12 @@ private fun AlbumRow(album: Album, onClick: () -> Unit) {
 private fun AlbumImagesScreen(album: Album, onImageSelected: (Int) -> Unit) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(100.dp),
-        modifier = Modifier.fillMaxSize().background(Color(0xFF222222)),
+        modifier = Modifier.fillMaxSize().background(Color(0xFF222222)).testTag("album-image-grid"),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(5.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        itemsIndexed(album.images, key = { _, image -> image.name }) { index, image ->
+        itemsIndexed(album.images, key = { index, _ -> index }) { index, image ->
             AsyncImage(
                 model = image.thumbnailUrl,
                 contentDescription = image.name,
@@ -439,6 +454,7 @@ private fun ZoomableImage(image: GalleryImage) {
     var scale by remember(image.fullImageUrl) { mutableFloatStateOf(1f) }
     var offsetX by remember(image.fullImageUrl) { mutableFloatStateOf(0f) }
     var offsetY by remember(image.fullImageUrl) { mutableFloatStateOf(0f) }
+    var fullImageFailed by remember(image.fullImageUrl) { mutableStateOf(false) }
     val zoomDescription = stringResource(R.string.image_zoom_level, (scale * 100).toInt())
 
     AsyncImage(
@@ -446,9 +462,14 @@ private fun ZoomableImage(image: GalleryImage) {
         contentDescription = image.name,
         contentScale = ContentScale.Fit,
         placeholder = coil.compose.rememberAsyncImagePainter(image.thumbnailUrl),
+        error = coil.compose.rememberAsyncImagePainter(image.thumbnailUrl),
+        onError = { fullImageFailed = true },
         modifier = Modifier
             .fillMaxSize()
-            .testTag("zoomable-${image.name}")
+            .testTag(
+                if (fullImageFailed) "viewer-thumbnail-fallback-${image.name}"
+                else "zoomable-${image.name}",
+            )
             .semantics { stateDescription = zoomDescription }
             .pointerInput(image.fullImageUrl) {
                 awaitEachGesture {
@@ -488,8 +509,9 @@ private fun MissingAlbumScreen(onBack: () -> Unit) {
     }
 }
 
-private const val ALBUM_ARG = "albumName"
+private const val YEAR_ARG = "year"
+private const val ALBUM_NAME_ARG = "albumName"
 private const val INDEX_ARG = "index"
 private const val ALBUMS_ROUTE = "albums"
-private const val ALBUM_ROUTE = "album/{$ALBUM_ARG}"
-private const val VIEWER_ROUTE = "viewer/{$ALBUM_ARG}/{$INDEX_ARG}"
+private const val ALBUM_ROUTE = "album/{$YEAR_ARG}/{$ALBUM_NAME_ARG}"
+private const val VIEWER_ROUTE = "viewer/{$YEAR_ARG}/{$ALBUM_NAME_ARG}/{$INDEX_ARG}"

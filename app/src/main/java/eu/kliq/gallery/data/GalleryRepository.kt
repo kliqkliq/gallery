@@ -1,6 +1,5 @@
 package eu.kliq.gallery.data
 
-import android.net.Uri
 import com.google.gson.Gson
 import com.google.gson.JsonParseException
 import com.google.gson.annotations.SerializedName
@@ -14,41 +13,54 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 
-private const val SERVICE_ROOT = "https://kliq.eu/galeria"
+private const val CATALOG_URL = "https://pub-3dbd444c9f8f4cd189242a10f8dfee0a.r2.dev/data.json"
+private const val VERSION_API_ROOT = "https://kliq.eu/galeria"
+private const val IMAGE_STORAGE_ROOT = "https://pub-3dbd444c9f8f4cd189242a10f8dfee0a.r2.dev"
 
 interface GalleryDataSource {
     suspend fun fetchAlbums(): List<Album>
     suspend fun fetchVersion(): String
 }
 
+data class GalleryYearDto(
+    @SerializedName("year") val year: String? = null,
+    @SerializedName("albums") val albums: List<AlbumDto>? = null,
+)
+
 data class AlbumDto(
     @SerializedName("name") val name: String? = null,
-    @SerializedName("date") val date: String? = null,
-    @SerializedName("images") val images: List<String>? = null,
-    @SerializedName("tags") val tags: List<String>? = null,
+    @SerializedName("landscape") val landscape: List<String>? = null,
+    @SerializedName("portrait") val portrait: List<String>? = null,
+    @SerializedName("square") val square: List<String>? = null,
 )
 
 class GalleryRepository(
     private val client: OkHttpClient,
     private val gson: Gson = Gson(),
     private val random: Random = Random.Default,
-    private val serviceBaseUrl: String = SERVICE_ROOT,
+    private val catalogUrl: String = CATALOG_URL,
+    private val versionApiBaseUrl: String = VERSION_API_ROOT,
+    private val imageStorageBaseUrl: String = IMAGE_STORAGE_ROOT,
 ) : GalleryDataSource {
     override suspend fun fetchAlbums(): List<Album> = withContext(Dispatchers.IO) {
-        val json = get("$serviceBaseUrl/data_v2.json")
+        val json = get(catalogUrl)
         val entries = try {
-            gson.fromJson(json, Array<AlbumDto>::class.java)
+            gson.fromJson(json, Array<GalleryYearDto>::class.java)
         } catch (error: JsonParseException) {
             throw IOException("Gallery catalog is invalid", error)
         } ?: throw IOException("Gallery catalog is empty")
 
-        entries.mapNotNull { mapAlbum(it, serviceBaseUrl, random) }.also {
+        entries.flatMap { year ->
+            year.albums.orEmpty().mapNotNull { album ->
+                mapAlbum(album, year.year, imageStorageBaseUrl, random)
+            }
+        }.also {
             if (it.isEmpty()) throw IOException("Gallery catalog contains no usable albums")
         }
     }
 
     override suspend fun fetchVersion(): String = withContext(Dispatchers.IO) {
-        get("$serviceBaseUrl/version")
+        get("$versionApiBaseUrl/version")
     }
 
     private fun get(url: String): String {
@@ -76,25 +88,33 @@ class GalleryRepository(
     }
 }
 
-internal fun mapAlbum(dto: AlbumDto, serviceBaseUrl: String, random: Random = Random.Default): Album? {
+internal fun mapAlbum(
+    dto: AlbumDto,
+    year: String?,
+    imageStorageBaseUrl: String,
+    random: Random = Random.Default,
+): Album? {
     val name = dto.name?.takeIf { it.isNotBlank() } ?: return null
-    val imageNames = dto.images.orEmpty().filter { it.isNotBlank() }.sorted()
+    val albumYear = year?.takeIf { it.isNotBlank() } ?: return null
+    val imageNames = (dto.landscape.orEmpty() + dto.portrait.orEmpty() + dto.square.orEmpty())
+        .filter { it.isNotBlank() }
+        .sorted()
     if (imageNames.isEmpty()) return null
 
-    val albumPath = "$serviceBaseUrl/albums/${Uri.encode(name)}"
+    val imagePrefix = "${imageStorageBaseUrl.trimEnd('/')}/img/$albumYear$name"
     val images = imageNames.map { imageName ->
-        val baseUrl = "$albumPath/$imageName"
+        val imageBaseUrl = "$imagePrefix$imageName"
         GalleryImage(
             albumName = name,
             name = imageName,
-            thumbnailUrl = "$baseUrl.thumbnail",
-            fullImageUrl = "$baseUrl.jpg",
+            thumbnailUrl = "$imageBaseUrl.w320.jpg",
+            fullImageUrl = "$imageBaseUrl.w2048.jpg",
         )
     }
     return Album(
         name = name,
-        date = dto.date ?: "2007-01-01",
-        tags = dto.tags.orEmpty(),
+        date = albumYear,
+        tags = emptyList(),
         images = images,
         coverImage = images[random.nextInt(images.size)],
     )

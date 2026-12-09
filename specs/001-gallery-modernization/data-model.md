@@ -4,18 +4,27 @@ These are application/domain concepts derived from `GalleryManager`, `JsonItem`,
 
 ## Entities
 
-### AlbumDto
+### GalleryYearDto
 
-Transport representation of one item in `data_v2.json`.
+Transport representation of one year-group item in the static `data.json` catalog object.
 
 | Field | Type/constraint | Existing behavior |
 |---|---|---|
-| `name` | Required string | Used for display, filtering, album lookup, and URL encoding. A missing/null name is invalid input and must not crash rendering. |
-| `date` | Nullable string in transport; default `"2007-01-01"` when absent | Displayed as supplied; compared lexicographically for date sorting. Existing data uses sortable date strings. |
-| `images` | Required list of image-name strings | Sorted lexicographically before display. Empty/missing lists cannot provide a cover or viewer item and must be rejected/omitted as invalid album data rather than indexed. |
-| `tags` | Optional list of strings | Searchable case-insensitively when present. |
+| `year` | Required string | Passed to each album mapper as its displayed date and image-object key prefix. |
+| `albums` | List of `AlbumDto` | Albums nested under this year. |
 
-`url` and `albumImage` are not input-contract fields; they are derived by the legacy app and must remain derived values rather than becoming required server fields.
+The catalog is fetched from `https://pub-3dbd444c9f8f4cd189242a10f8dfee0a.r2.dev/data.json`. The separate version request remains at its existing URL, `https://kliq.eu/galeria/version`; this R2 object URL does not imply other API paths are available on R2.
+
+### AlbumDto
+
+Transport representation of one album nested under a year.
+
+| Field | Type/constraint | Existing behavior |
+|---|---|---|
+| `name` | Required string | Used for display and combined with year for image-object keys. Missing/blank names are skipped. |
+| `landscape` | Optional list of image identifiers | Combined with the other orientation lists, then sorted lexicographically. |
+| `portrait` | Optional list of image identifiers | Combined with the other orientation lists, then sorted lexicographically. |
+| `square` | Optional list of image identifiers | Combined with the other orientation lists, then sorted lexicographically. |
 
 ### Album
 
@@ -24,10 +33,9 @@ Immutable in-app representation after mapping a valid DTO.
 | Field | Type | Constraints/behavior |
 |---|---|---|
 | `name` | String | Non-null; preserves server display text. |
-| `date` | String | Defaults to `"2007-01-01"` if omitted from input. |
-| `imageNames` | List of String | Non-empty; lexicographically ordered as the current implementation. |
-| `tags` | List of String | Empty when absent/null; retains supplied order and text. |
-| `encodedAlbumPath` | String | Derived from `/albums/` plus URI-encoded `name`; never sourced from a response field. |
+| `date` | String | Year supplied by the enclosing year group. |
+| `imageNames` | List of String | Non-empty; combines orientation arrays and sorts lexicographically. |
+| `tags` | List of String | Empty; the new payload contains no tags. |
 | `coverImageName` | String | Selected from `imageNames` once per successful data load; stable for recomposition. |
 
 ### GalleryImage
@@ -38,9 +46,9 @@ One album image with derived request paths.
 |---|---|---|
 | `albumName` | String | Parent album display name. |
 | `imageName` | String | Exact filename/base path from the ordered album list. |
-| `basePath` | String | `encodedAlbumPath + "/" + imageName`. |
-| `thumbnailUrl` | String | `basePath + ".thumbnail"`; preserve current endpoint suffix. |
-| `fullImageUrl` | String | `basePath + ".jpg"`; preserve current endpoint suffix. |
+| `basePath` | String | R2 origin + `/img/{year}{album name}{image identifier}`. |
+| `thumbnailUrl` | String | `basePath + ".w320.jpg"`; exact form e.g. `/img/201600IMG_1151.w320.jpg`. |
+| `fullImageUrl` | String | `basePath + ".w2048.jpg"`; exact form e.g. `/img/201600IMG_1151.w2048.jpg`. |
 | `index` | Int | Zero-based position in the sorted album image list; viewer opens at the tapped index. |
 
 ### AlbumSortOrder

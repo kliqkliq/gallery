@@ -14,7 +14,7 @@ The migration has been implemented. Completed task descriptions reflect the actu
 **Purpose**: Establish current behavior as testable reference before source migration.
 
 - [x] T001 [P] Characterize date defaults, ordering, four sort modes, name/tag filtering, and empty queries in Kotlin tests at `app/src/test/java/eu/kliq/gallery/domain/AlbumCatalogTest.kt`
-- [x] T002 [P] Cover endpoint paths, response failures, album URI encoding, and image suffixes in repository/mapping tests at `app/src/test/java/eu/kliq/gallery/data/GalleryRepositoryTest.kt` and `app/src/androidTest/java/eu/kliq/gallery/data/AlbumMappingTest.kt`
+- [x] T002 [P] Cover API paths, response failures, year-grouped DTO mapping, and image object URLs in repository/mapping tests
 - [x] T003 Use deterministic MockWebServer responses and in-memory UI fakes instead of external catalog fixtures
 - [x] T004 Record migration validation scenarios and existing visible behavior in `specs/001-gallery-modernization/quickstart.md`
 
@@ -26,10 +26,10 @@ The migration has been implemented. Completed task descriptions reflect the actu
 
 - [x] T005 Add compatible Kotlin/Compose plugins, Compose BOM, Navigation Compose, Lifecycle, coroutines, DataStore, Coil, and AndroidX test dependencies
 - [x] T006 Set compile SDK 36, enable AndroidX/Compose, and configure Kotlin/Java 17 compilation
-- [x] T007 Set min SDK 23 and target SDK 36; configure the HTTPS service URL and disallow cleartext traffic
+- [x] T007 Set min SDK 23 and target SDK 36; configure HTTPS for the existing API and disable cleartext traffic
 - [x] T008 Add immutable album, image, sort, preference, and UI-state models in `app/src/main/java/eu/kliq/gallery/domain/model/GalleryModels.kt`
-- [x] T009 Add DTO mapping, defaults, ordering, URI encoding, and image URL derivation in `app/src/main/java/eu/kliq/gallery/data/GalleryRepository.kt`
-- [x] T010 Test DTO defaults, ordering, cover membership, and URL suffixes in `app/src/androidTest/java/eu/kliq/gallery/data/AlbumMappingTest.kt`
+- [x] T009 Add year-grouped DTO mapping, orientation-list merging, ordering, and R2 image URL derivation in `app/src/main/java/eu/kliq/gallery/data/GalleryRepository.kt`
+- [x] T010 Test year/list mapping, ordering, cover membership, and exact R2 object URLs in `app/src/androidTest/java/eu/kliq/gallery/data/AlbumMappingTest.kt`
 - [x] T011–T012 Implement suspend repository requests, parsing, error handling, and version retrieval in `app/src/main/java/eu/kliq/gallery/data/GalleryRepository.kt`
 - [ ] T013 Expand repository tests for malformed catalogs, changed/unchanged/null versions, and refresh behavior in `app/src/test/java/eu/kliq/gallery/data/GalleryRepositoryTest.kt`
 - [x] T014 Add shared application dependencies in `app/src/main/java/eu/kliq/gallery/GalleryApplication.kt` and register the Application in the manifest
@@ -43,7 +43,7 @@ The migration has been implemented. Completed task descriptions reflect the actu
 
 **Goal**: Browse albums, open an album grid, and launch the selected image at its matching index.
 
-**Independent Test**: With a fixed repository fixture, verify album label/date/cover, sorted filename thumbnails, selected image index, and back navigation.
+**Independent Test**: With a fixed repository fixture, verify image-only album tiles, sorted filename thumbnails, selected image index, and back navigation.
 
 ### Tests for User Story 1
 
@@ -53,7 +53,7 @@ The migration has been implemented. Completed task descriptions reflect the actu
 ### Implementation for User Story 1
 
 - [x] T020 [US1] Implement gallery state and events in `app/src/main/java/eu/kliq/gallery/ui/albums/AlbumsViewModel.kt`
-- [x] T021 [P] [US1] Implement album rows and `LazyColumn` in `app/src/main/java/eu/kliq/gallery/ui/GalleryApp.kt`
+- [x] T021 [P] [US1] Implement album tiles and adaptive `LazyVerticalGrid` in `app/src/main/java/eu/kliq/gallery/ui/GalleryApp.kt`
 - [x] T022 [US1] Reuse the shared `AlbumsViewModel` for selected-album image state (no separate grid ViewModel required)
 - [x] T023 [US1] Implement the Coil image grid with stable image keys in `app/src/main/java/eu/kliq/gallery/ui/GalleryApp.kt`
 - [x] T024 [US1] Connect album/grid destinations and preserve the tapped image index in `app/src/main/java/eu/kliq/gallery/ui/GalleryApp.kt`
@@ -138,7 +138,9 @@ The migration has been implemented. Completed task descriptions reflect the actu
 - [x] T054 Remove Support Library, old Glide, PhotoView, NumberProgressBar, and unused repositories/dependencies
 - [x] T055 Remove placeholder package smoke tests; retain meaningful Kotlin unit/instrumentation suites
 - [x] T056 Run unit, connected Compose UI, debug/release builds, and source/resource legacy-reference audit
-- [ ] T057 Verify HTTPS GET responses and expected content for catalog, version, thumbnail, and full-size resources after the backend rollout; the current catalog HEAD response was HTML
+- [x] T057 Verify `data.json` returns JSON over HTTPS and keep the unavailable version endpoint as a separate, ignored refresh dependency
+- [x] T058 Parse year-grouped albums and assert thumbnail/full-size R2 image object URLs; keep version checking separate from the catalog object
+- [x] T059 Parse `landscape`, `portrait`, and `square` image lists and construct `/img/{year}{album}{image}` image keys with `.w320.jpg` thumbnails
 
 ## Dependencies and Execution Order
 
@@ -190,7 +192,7 @@ After US1 passes, prototype and deliver US2 with manual gesture verification; th
 ### Review Gates
 
 1. Verify the proposed API 23 minimum, API 36 target, selected dependency requirements, and current distribution requirements during Phase 2.
-2. Coordinate the HTTPS URL change with backend rollout and verify all service resources work over HTTPS without HTTP fallback.
+2. Verify API and R2 resources independently over HTTPS; the R2 public origin is not an API and does not replace the catalog/version service.
 3. Approve the viewer gesture/progress prototype before removing any legacy viewer classes.
 4. Review exact AndroidX/Compose/Coil versions and the resolved dependency tree before dependency replacement.
 5. Review full test and legacy-reference audit before deleting old source/resources.
@@ -200,5 +202,5 @@ After US1 passes, prototype and deliver US2 with manual gesture verification; th
 - Every task uses an explicit checkbox and unique sequential ID; user-story tasks include the matching `[USn]` label.
 - Checkmarks represent completed implementation or validation; unchecked tasks identify explicit remaining work.
 - `[P]` indicates independent files/actions with no incomplete prerequisite.
-- Use target SDK 36 as the planning baseline and preserve the service paths/payload. The backend HTTPS rollout is a deployment dependency; use HTTPS in the app and do not add cleartext exceptions or HTTP fallback.
+- Use target SDK 36 as the planning baseline. Preserve API paths and R2 origin; consume the current year-grouped payload and its provided image-key pattern. Keep API and R2 origins separate; do not add cleartext exceptions or HTTP fallback.
 - The project now uses Compose with Kotlin and contains no legacy XML screen layouts or Java app sources. Existing unchecked UI/lifecycle tests and live HTTPS verification remain required before claiming complete parity.

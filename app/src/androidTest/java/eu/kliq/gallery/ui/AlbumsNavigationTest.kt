@@ -2,6 +2,7 @@ package eu.kliq.gallery.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
 import org.junit.Test
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
@@ -40,9 +42,14 @@ class AlbumsNavigationTest {
         val viewModel = AlbumsViewModel(FakeCatalog, FakeSettings, SavedStateHandle())
         composeRule.setContent { GalleryApp(viewModel) }
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText("Album A").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithTag("album-tile-2025-01-01-Album A")
+                .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("Album A").performClick()
+        composeRule.onNodeWithTag("album-grid").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("Album A").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("2025-01-01").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithTag("album-tile-2025-01-01-Album A").performClick()
+        composeRule.onNodeWithTag("album-image-grid").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("a").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("b").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("b").performClick()
@@ -74,12 +81,68 @@ class AlbumsNavigationTest {
         composeRule.onNodeWithContentDescription("a").assertIsDisplayed()
     }
 
+    @Test
+    fun duplicateAlbumNamesUseUniqueKeysAndNavigateToSelectedYear() {
+        val viewModel = AlbumsViewModel(DuplicateNameCatalog, FakeSettings, SavedStateHandle())
+        composeRule.setContent { GalleryApp(viewModel) }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("album-tile-2011-00").fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithTag("album-tile-2010-00").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithTag("album-tile-2010-00").performClick()
+        composeRule.onNodeWithContentDescription("from-2010").assertIsDisplayed()
+    }
+
+    @Test
+    fun showsThumbnailWhenFullSizeImageFailsToLoad() {
+        val viewModel = AlbumsViewModel(FailedFullImageCatalog, FakeSettings, SavedStateHandle())
+        composeRule.setContent { GalleryApp(viewModel) }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("album-tile-2025-Broken")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithTag("album-tile-2025-Broken").performClick()
+        composeRule.onNodeWithContentDescription("fallback").performClick()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithTag("viewer-thumbnail-fallback-fallback")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("viewer-thumbnail-fallback-fallback").assertIsDisplayed()
+    }
+
     private object FakeCatalog : GalleryDataSource {
         private val resource = "android.resource://eu.kliq.gallery/${R.mipmap.ic_launcher}"
         private val images = listOf("a", "b", "c").map { name ->
             GalleryImage("Album A", name, resource, resource)
         }
         private val album = Album("Album A", "2025-01-01", emptyList(), images, images.first())
+
+        override suspend fun fetchAlbums() = listOf(album)
+        override suspend fun fetchVersion() = "fixture"
+    }
+
+    private object DuplicateNameCatalog : GalleryDataSource {
+        private val resource = "android.resource://eu.kliq.gallery/${R.mipmap.ic_launcher}"
+
+        override suspend fun fetchAlbums() = listOf("2011", "2010").map { year ->
+            val image = GalleryImage("00", "from-$year", resource, resource)
+            Album("00", year, emptyList(), listOf(image), image)
+        }
+
+        override suspend fun fetchVersion() = "fixture"
+    }
+
+    private object FailedFullImageCatalog : GalleryDataSource {
+        private val resource = "android.resource://eu.kliq.gallery/${R.mipmap.ic_launcher}"
+        private val image = GalleryImage(
+            albumName = "Broken",
+            name = "fallback",
+            thumbnailUrl = resource,
+            fullImageUrl = "android.resource://eu.kliq.gallery/0",
+        )
+        private val album = Album("Broken", "2025", emptyList(), listOf(image), image)
 
         override suspend fun fetchAlbums() = listOf(album)
         override suspend fun fetchVersion() = "fixture"
