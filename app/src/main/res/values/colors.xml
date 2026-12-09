@@ -1,13 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="colorPrimary">#444</color>
-    <color name="colorPrimaryDark">#333</color>
     <color name="colorAccent">#B4D0F0</color>
-    <color name="background">#222</color>
-    <color name="albumName">#94D0FF</color>
-    <color name="appName">#94D0FF</color>
-    <color name="menu">#FFF</color>
-    <color name="menuItem">#999</color>
-    <color name="menuItemSelected">#CCC</color>
-    <color name="progressBar">#94D0FF</color>
 </resources>

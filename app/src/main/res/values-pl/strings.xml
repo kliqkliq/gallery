@@ -12,4 +12,5 @@
     <string name="version_name">Galeria v%1$s</string>
     <string name="retry">Spróbuj ponownie</string>
     <string name="error_message">Błąd pobierania danych</string>
+    <string name="image_zoom_level">Powiększenie: %1$d%%</string>
 </resources>
