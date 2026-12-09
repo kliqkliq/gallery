@@ -374,7 +374,7 @@ public class MainActivity extends AppCompatActivity implements AlbumsFragment.On
 
         @Override
         protected void onPostExecute(String result) {
-            if (!result.equals(mItemsVersion)) {
+            if (result != null && !result.equals(mItemsVersion)) {
                 if (mItemsVersion != null) {
                     fetchData();
                 }
