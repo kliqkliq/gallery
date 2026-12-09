@@ -14,4 +14,5 @@
     <string name="progress_bar">Progress bar</string>
     <string name="retry">Try again</string>
     <string name="error_message">Data fetch error</string>
+    <string name="image_zoom_level">Zoom level: %1$d%%</string>
 </resources>

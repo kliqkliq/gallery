@@ -1,0 +1,43 @@
+# Quickstart: Migration Validation
+
+This guide is the verification path for the migration implementation.
+
+## Prerequisites
+
+- Android Studio with support for the repository's Gradle 8.13 / AGP 8.13.2 baseline.
+- JDK 17 selected for Gradle.
+- Android SDK platform 36 and build tools required by the app module.
+- A configured Android API 23+ emulator or device for instrumentation, Compose UI, and viewer gesture verification.
+- Tests use local JSON/image fixtures or fake repositories; a working live gallery service is not required.
+
+## Build and tests
+
+From the repository root:
+
+```bash
+./gradlew :app:assembleDebug
+./gradlew :app:testDebugUnitTest
+./gradlew :app:connectedDebugAndroidTest
+```
+
+Use the current Android SDK path through Android Studio or `ANDROID_HOME`/`ANDROID_SDK_ROOT`. The implementation must not add a developer-specific SDK path to version control.
+
+## Validation scenarios
+
+1. **Catalog/domain**: Feed a fixed JSON fixture. Verify missing date defaults to `2007-01-01`, invalid/empty payload handling, image filename ordering, random cover membership, URI encoding, and exact `.thumbnail`/`.jpg` URL suffixes.
+2. **Filtering and sorting**: Compare outputs against the characterized Java behavior for each of the four sort orders, name-only and tag-only queries, case-insensitive matches, no results, and empty query.
+3. **Preferences**: Seed legacy `gallery_prefs` with all four sort integers and both progress values. Start migration twice; verify values/defaults and that user changes survive app restart.
+4. **Navigation/UI**: Compose test album list → selected album grid → tapped image at exact viewer index → system back to grid → system back to list. Check titles, drawer close behavior, search close behavior, error/retry, and English/Polish labels.
+5. **Viewer gestures**: On API 23+ device/emulator, test horizontal paging at base scale, pinch zoom and pan while zoomed, switching pages without carrying the prior image transform, fullscreen black background, restoration, and back navigation.
+6. **Progress/network**: With a local server, test a known-length slow image, unknown-length response, cache hit, disabled preference, completion, failure, cancellation, rapid page changes, and duplicate URL requests. Verify percentage is bounded and attached to the correct page.
+7. **Refresh/lifecycle**: Test first version observation, unchanged version, changed version after resume, null/failed version response, malformed catalog, retry, and recreation while each route is active. No recomposition alone may trigger requests.
+8. **Platform/network/build audit**: Verify the catalog, version, thumbnail, and full-size image requests use HTTPS successfully on target SDK 36; confirm there is no cleartext exception or HTTP fallback; check current distribution-policy requirements.
+9. **Removal/build audit**: Run all tests and assemble debug/release. Search source/resources/manifest for old Java classes, Fragments, adapters, Support dependencies, Glide modules, PhotoView, NumberProgressBar, XML screen layouts, and stale manifest references. Retain only resources/configuration still referenced.
+
+## Expected outcome
+
+All automated tests pass without live service access. Manual viewer gesture checks pass on a supported device/emulator. The app builds with the existing app ID and backend contract, presents the same primary interactions and translations, and installs only on API 23 or higher as documented in [plan.md](plan.md).
+
+## Current implementation status
+
+Debug and release builds, unit tests, and all connected instrumentation tests pass. The viewer test ran on an attached API 33 device and covers nonzero initial selection, paging at base scale, pinch zoom, zoomed-swipe arbitration, and back navigation. The live HTTPS catalog response is not yet verified (see [research.md](research.md)). Search/sort UI coverage, localization assertions, loading/retry UI coverage, and full Activity/navigation restoration remain follow-up validation gaps; do not consider these scenarios complete based solely on the passing suite.
